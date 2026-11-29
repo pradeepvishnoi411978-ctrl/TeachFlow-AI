@@ -20,3 +20,5 @@ projects/*
 .env
 .env.local
 .DS_Store
+.netlify
+
