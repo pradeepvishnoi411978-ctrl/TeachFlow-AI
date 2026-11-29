@@ -15,18 +15,43 @@ SUPPORTED_AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac", "
 
 
 def convert_pdf_to_png(pdf_path: Path, dest_png: Path) -> Path:
-    """Convert first page of a PDF teaching slide/notes to high-res PNG using macOS sips."""
+    """Convert first page of a PDF teaching slide/notes to high-res PNG using macOS sips with PyMuPDF fallback."""
     sips_bin = shutil.which("sips")
-    if not sips_bin:
-        raise ValueError("PDF rendering requires macOS sips or uploading PNG/JPG directly.")
-    res = subprocess.run(
-        [sips_bin, "-s", "format", "png", "-Z", "1920", str(pdf_path), "--out", str(dest_png)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if res.returncode != 0 or not dest_png.exists():
-        raise ValueError(f"Failed to convert PDF slide to image: {res.stderr.strip()}")
+    if sips_bin:
+        res = subprocess.run(
+            [sips_bin, "-s", "format", "png", "-Z", "1920", str(pdf_path), "--out", str(dest_png)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode == 0 and dest_png.exists():
+            return dest_png
+
+    try:
+        try:
+            import pymupdf as fitz  # PyMuPDF >= 1.24
+        except ImportError:
+            import fitz  # fallback for older PyMuPDF
+    except ImportError as exc:
+        raise ValueError(
+            "PDF rendering requires macOS sips or PyMuPDF (fitz)."
+        ) from exc
+
+    doc = fitz.open(str(pdf_path))
+    try:
+        if len(doc) == 0:
+            raise ValueError("Uploaded PDF has no pages.")
+        page = doc[0]
+        rect = page.rect
+        max_dim = max(rect.width, rect.height, 1.0)
+        scale = max(1.5, min(4.0, 1920.0 / max_dim))
+        pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+        pix.save(str(dest_png))
+    finally:
+        doc.close()
+
+    if not dest_png.exists():
+        raise ValueError("Failed to convert PDF slide to PNG.")
     return dest_png
 
 

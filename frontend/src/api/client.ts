@@ -1,45 +1,75 @@
 import { ExportProgressStatus, ProjectMetadata } from "../types";
 
-const RAW_BASE =
-  ((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE || "")
-    .trim()
-    .replace(/\/+$/, "");
-const API_BASE = `${RAW_BASE}/api`;
+const API_BASE = ((import.meta.env.VITE_API_BASE || "") as string).trim().replace(/\/+$/, "");
+const OFFLINE_MESSAGE = "Cannot reach the TeachFlow server. The backend may be offline.";
+
+async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(`${API_BASE}${path}`, init);
+  } catch (err) {
+    console.error("TeachFlow network error:", path, err);
+    throw new Error(OFFLINE_MESSAGE);
+  }
+}
 
 async function handleJson<T>(res: Response): Promise<T> {
   const rawText = await res.text();
-  const isHtml = /^\s*</.test(rawText) || (res.headers.get("content-type") || "").includes("text/html");
+  const contentType = (res.headers.get("content-type") || "").toLowerCase();
+  const isJsonType = contentType.includes("application/json") || contentType.includes("+json");
+  const looksHtml = /^\s*</.test(rawText) || contentType.includes("text/html");
+
   if (!res.ok) {
+    if (looksHtml || !isJsonType) {
+      console.error("TeachFlow non-JSON HTTP error:", res.status, contentType, rawText.slice(0, 300));
+      throw new Error(OFFLINE_MESSAGE);
+    }
     let msg = `Request failed (${res.status})`;
-    if (isHtml) {
-      msg =
-        "TeachFlow AI backend is not connected to this static frontend. Run locally with the FastAPI backend (http://localhost:5173) or configure VITE_API_BASE / an /api/* proxy in netlify.toml.";
-    } else if (rawText) {
+    if (rawText) {
       try {
         const err = JSON.parse(rawText);
-        msg = err.detail || err.message || msg;
-      } catch {
+        const detail = err.detail ?? err.message;
+        if (typeof detail === "string" && detail.trim()) {
+          msg = detail;
+        } else if (detail && typeof detail === "object") {
+          msg = detail.message || JSON.stringify(detail);
+        }
+      } catch (parseErr) {
+        console.error("TeachFlow failed to parse error JSON:", parseErr);
         msg = rawText;
       }
     }
-    throw new Error(msg);
+    throw new Error(msg.slice(0, 300));
   }
-  if (isHtml) {
-    throw new Error(
-      "TeachFlow AI backend is not connected to this static frontend. Run locally with the FastAPI backend (http://localhost:5173) or configure VITE_API_BASE / an /api/* proxy in netlify.toml."
-    );
+
+  if (looksHtml || (rawText.trim() !== "" && !isJsonType)) {
+    console.error("TeachFlow unexpected non-JSON payload:", contentType, rawText.slice(0, 300));
+    throw new Error(OFFLINE_MESSAGE);
   }
-  return (rawText ? JSON.parse(rawText) : {}) as T;
+
+  if (!rawText.trim()) {
+    return {} as T;
+  }
+  try {
+    return JSON.parse(rawText) as T;
+  } catch (parseErr) {
+    console.error("TeachFlow JSON parse error:", parseErr);
+    throw new Error(OFFLINE_MESSAGE);
+  }
 }
 
 export const api = {
+  async checkHealth(): Promise<{ status: string }> {
+    const res = await apiFetch("/api/health", { cache: "no-store" });
+    return handleJson<{ status: string }>(res);
+  },
+
   async listProjects(): Promise<ProjectMetadata[]> {
-    const res = await fetch(`${API_BASE}/projects`);
+    const res = await apiFetch("/api/projects");
     return handleJson<ProjectMetadata[]>(res);
   },
 
   async createProject(name: string, description = ""): Promise<ProjectMetadata> {
-    const res = await fetch(`${API_BASE}/projects`, {
+    const res = await apiFetch("/api/projects", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, description }),
@@ -48,26 +78,26 @@ export const api = {
   },
 
   async loadAssignmentProject(): Promise<ProjectMetadata> {
-    const res = await fetch(`${API_BASE}/projects/load-assignment`, {
+    const res = await apiFetch("/api/projects/load-assignment", {
       method: "POST",
     });
     return handleJson<ProjectMetadata>(res);
   },
 
   async getProject(projectId: string): Promise<ProjectMetadata> {
-    const res = await fetch(`${API_BASE}/projects/${projectId}`);
+    const res = await apiFetch(`/api/projects/${projectId}`);
     return handleJson<ProjectMetadata>(res);
   },
 
   async deleteProject(projectId: string): Promise<void> {
-    const res = await fetch(`${API_BASE}/projects/${projectId}`, { method: "DELETE" });
+    const res = await apiFetch(`/api/projects/${projectId}`, { method: "DELETE" });
     await handleJson(res);
   },
 
   async uploadImage(projectId: string, file: File): Promise<ProjectMetadata> {
     const form = new FormData();
     form.append("file", file);
-    const res = await fetch(`${API_BASE}/projects/${projectId}/upload-image`, {
+    const res = await apiFetch(`/api/projects/${projectId}/upload-image`, {
       method: "POST",
       body: form,
     });
@@ -77,7 +107,7 @@ export const api = {
   async uploadAudio(projectId: string, file: File): Promise<ProjectMetadata> {
     const form = new FormData();
     form.append("file", file);
-    const res = await fetch(`${API_BASE}/projects/${projectId}/upload-audio`, {
+    const res = await apiFetch(`/api/projects/${projectId}/upload-audio`, {
       method: "POST",
       body: form,
     });
@@ -85,14 +115,14 @@ export const api = {
   },
 
   async removeInput(projectId: string, kind: "image" | "audio"): Promise<ProjectMetadata> {
-    const res = await fetch(`${API_BASE}/projects/${projectId}/inputs/${kind}`, {
+    const res = await apiFetch(`/api/projects/${projectId}/inputs/${kind}`, {
       method: "DELETE",
     });
     return handleJson<ProjectMetadata>(res);
   },
 
   async generateVideo(projectId: string): Promise<void> {
-    const res = await fetch(`${API_BASE}/projects/${projectId}/process`, {
+    const res = await apiFetch(`/api/projects/${projectId}/process`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -108,18 +138,18 @@ export const api = {
   },
 
   async getExportStatus(projectId: string): Promise<ExportProgressStatus> {
-    const res = await fetch(`${API_BASE}/projects/${projectId}/export-status`);
+    const res = await apiFetch(`/api/projects/${projectId}/export-status`);
     return handleJson<ExportProgressStatus>(res);
   },
 
   mediaUrl(projectId: string, kind: "image" | "audio", cacheKey?: string): string {
-    const base = `${API_BASE}/projects/${projectId}/media/${kind}`;
+    const base = `${API_BASE}/api/projects/${projectId}/media/${kind}`;
     return cacheKey ? `${base}?v=${encodeURIComponent(cacheKey)}` : base;
   },
 
   exportDownloadUrl(projectId: string, exportId: string, asAttachment = false, cacheKey?: string): string {
     const dl = asAttachment ? "1" : "0";
-    const base = `${API_BASE}/projects/${projectId}/exports/${exportId}/download?download=${dl}`;
+    const base = `${API_BASE}/api/projects/${projectId}/exports/${exportId}/download?download=${dl}`;
     return cacheKey ? `${base}&v=${encodeURIComponent(cacheKey)}` : base;
   },
 };

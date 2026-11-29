@@ -1,8 +1,9 @@
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.projects import router as projects_router
-from app.config import settings
 
 app = FastAPI(
     title="TeachFlow AI API",
@@ -10,12 +11,21 @@ app = FastAPI(
     version="1.0.0",
 )
 
+_raw_origins = os.getenv("ALLOWED_ORIGINS", "*").strip()
+if not _raw_origins or _raw_origins == "*":
+    _allowed_origins = ["*"]
+    _allow_credentials = False
+else:
+    _allowed_origins = [o.strip().rstrip("/") for o in _raw_origins.split(",") if o.strip()]
+    _allow_credentials = True
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins_list + ["*"],
-    allow_credentials=True,
+    allow_origins=_allowed_origins,
+    allow_credentials=_allow_credentials,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 
 app.include_router(projects_router)

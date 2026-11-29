@@ -25,6 +25,7 @@ export function App() {
   const [projects, setProjects] = useState<ProjectMetadata[]>([]);
   const [activeProject, setActiveProject] = useState<ProjectMetadata | null>(null);
   const [exportStatus, setExportStatus] = useState<ExportProgressStatus | null>(null);
+  const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadingAudio, setUploadingAudio] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
@@ -49,6 +50,31 @@ export function App() {
 
   useEffect(() => {
     refreshProjects();
+  }, [refreshProjects]);
+
+  useEffect(() => {
+    let active = true;
+    const probeHealth = async () => {
+      try {
+        const res = await api.checkHealth();
+        if (!active) return;
+        const ok = res?.status === "ok";
+        setBackendOnline((prev) => {
+          if (ok && prev === false) {
+            refreshProjects();
+          }
+          return ok;
+        });
+      } catch {
+        if (active) setBackendOnline(false);
+      }
+    };
+    probeHealth();
+    const timer = setInterval(probeHealth, 15000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
   }, [refreshProjects]);
 
   const handleProjectUpdated = useCallback((updated: ProjectMetadata) => {
@@ -79,7 +105,7 @@ export function App() {
       } catch {
         // Ignore transient poll errors
       }
-    }, 1000);
+    }, 2000);
     return () => clearInterval(timer);
   }, [activeProject?.id, isBusy, handleProjectUpdated]);
 
@@ -270,6 +296,13 @@ export function App() {
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {backendOnline === false && (
+          <div className="flex items-center gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm font-medium text-amber-900">
+            <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+            <span>Backend is offline</span>
           </div>
         )}
 
@@ -464,7 +497,7 @@ export function App() {
 
             <button
               onClick={handleGenerate}
-              disabled={!activeProject?.image || !activeProject?.audio || isBusy}
+              disabled={!activeProject?.image || !activeProject?.audio || isBusy || backendOnline === false}
               className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-45"
             >
               {isBusy ? (
