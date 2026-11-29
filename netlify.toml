@@ -6,6 +6,12 @@
   command = "npm run build"
 
 [[redirects]]
+  from = "/api/*"
+  to = "https://teachflow-ai-api-7f6a.onrender.com/api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200

@@ -92,3 +92,24 @@ npm run dev -- --host 127.0.0.1 --port 5173
 export PATH="/opt/homebrew/bin:$PATH"
 backend/.venv/bin/pytest -v tests/test_pipeline.py
 ```
+
+## Public Netlify + Render Demo
+
+The Netlify site serves the frontend and proxies `/api/*` requests to the Render
+FastAPI service configured in `render.yaml` and `netlify.toml`.
+
+1. In Render, create a Blueprint from this repository and deploy
+   `render.yaml`. The service uses the free plan and temporary storage.
+2. Optionally add `NVIDIA_API_KEY` in the Render dashboard's environment
+   settings. Never commit the key. Without it, the backend uses its local
+   fallback planner.
+3. Connect this repository to Netlify and deploy using the existing
+   `netlify.toml` configuration. Leave `VITE_API_BASE` unset or empty in
+   Netlify so requests use the same-origin API proxy. If Render assigns a
+   different service URL, update the API proxy target in `netlify.toml` and
+   redeploy Netlify.
+
+The free service may sleep between requests, has limited resources, and loses
+uploaded projects when its instance restarts. The public API currently has no
+authentication or rate limiting; do not expose a paid API key without
+appropriate abuse controls.

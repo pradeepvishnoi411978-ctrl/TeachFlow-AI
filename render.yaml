@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: teachflow-ai-api-7f6a
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: NVIDIA_API_KEY
+        sync: false

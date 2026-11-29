@@ -1,7 +1,9 @@
 import os
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.api.projects import router as projects_router
 
@@ -30,11 +32,6 @@ app.add_middleware(
 
 app.include_router(projects_router)
 
-
-@app.get("/")
-def root():
-    return {
-        "name": "TeachFlow AI",
-        "tagline": "From Teacher's Voice to Visual Learning.",
-        "docs": "/docs",
-    }
+frontend_dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if frontend_dist.is_dir():
+    app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")

@@ -1,0 +1,12 @@
+.git
+.pytest_cache
+**/__pycache__
+**/*.py[cod]
+backend/.venv
+backend/.env
+frontend/node_modules
+frontend/dist
+exports
+projects
+submission
+tests
