@@ -1,12 +1,20 @@
 import { ExportProgressStatus, ProjectMetadata } from "../types";
 
-const API_BASE = "/api";
+const RAW_BASE =
+  ((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE || "")
+    .trim()
+    .replace(/\/+$/, "");
+const API_BASE = `${RAW_BASE}/api`;
 
 async function handleJson<T>(res: Response): Promise<T> {
   const rawText = await res.text();
+  const isHtml = /^\s*</.test(rawText) || (res.headers.get("content-type") || "").includes("text/html");
   if (!res.ok) {
     let msg = `Request failed (${res.status})`;
-    if (rawText) {
+    if (isHtml) {
+      msg =
+        "TeachFlow AI backend is not connected to this static frontend. Run locally with the FastAPI backend (http://localhost:5173) or configure VITE_API_BASE / an /api/* proxy in netlify.toml.";
+    } else if (rawText) {
       try {
         const err = JSON.parse(rawText);
         msg = err.detail || err.message || msg;
@@ -15,6 +23,11 @@ async function handleJson<T>(res: Response): Promise<T> {
       }
     }
     throw new Error(msg);
+  }
+  if (isHtml) {
+    throw new Error(
+      "TeachFlow AI backend is not connected to this static frontend. Run locally with the FastAPI backend (http://localhost:5173) or configure VITE_API_BASE / an /api/* proxy in netlify.toml."
+    );
   }
   return (rawText ? JSON.parse(rawText) : {}) as T;
 }
