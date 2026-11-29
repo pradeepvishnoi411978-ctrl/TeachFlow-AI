@@ -1,0 +1,22 @@
+# Python / Backend
+backend/.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Frontend / Node
+frontend/node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo
+
+# Runtime generated data & exports
+exports/*
+!exports/.gitkeep
+projects/*
+!projects/.gitkeep
+
+# Secrets & OS artifacts
+.env
+.env.local
+.DS_Store
