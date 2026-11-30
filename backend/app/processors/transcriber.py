@@ -210,7 +210,7 @@ def _transcribe_wav_chunked(
                 language=language,
                 beam_size=cpu_beam,
                 initial_prompt=_MATH_HINGLISH_PROMPT,
-                timeout_sec=60.0,
+                timeout_sec=180.0 if os.getenv("RENDER") else 60.0,
             )
             if raw_segments is None:
                 # Chunk stalled on both primary decode and language="en" retry; skip chunk safely.
@@ -323,8 +323,9 @@ def transcribe_audio(
                 decode_lang = "en"
                 lang_prob = 0.85
 
+        win_sec = 120.0 if os.getenv("RENDER") else 28.0
         segments, has_word_timestamps = _transcribe_wav_chunked(
-            model, wav_path, duration, language=decode_lang
+            model, wav_path, duration, language=decode_lang, win_sec=win_sec
         )
     finally:
         wav_path.unlink(missing_ok=True)

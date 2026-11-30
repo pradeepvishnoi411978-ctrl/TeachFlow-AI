@@ -12,6 +12,9 @@ WORKDIR /app
 COPY backend/requirements.txt ./backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
 
+# Pre-warm RapidOCR and Whisper tiny models into image cache for fast cold starts
+RUN python -c "from rapidocr_onnxruntime import RapidOCR; RapidOCR(); from faster_whisper import WhisperModel; WhisperModel('tiny', device='cpu', compute_type='int8')"
+
 COPY backend/app ./backend/app
 COPY assets ./assets
 COPY frontend/dist ./frontend/dist
