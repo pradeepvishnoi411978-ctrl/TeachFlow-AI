@@ -1,4 +1,5 @@
 import math
+import os
 import subprocess
 from pathlib import Path
 from typing import Callable, List, Optional, Tuple
@@ -235,11 +236,16 @@ def render_video_mp4(
     cfg = settings_obj or ExportSettings()
     out_w, out_h = compute_target_resolution(image_path, cfg.resolution)
     fps = max(15, min(60, cfg.fps))
-    ss = 2  # 2x supersampling for crisp anti-aliased strokes
+    is_render = bool(os.getenv("RENDER"))
+    ss = 1 if is_render else 2  # 2x supersampling locally; 1x on Render to fit 512MB RAM
 
     output_mp4_path.parent.mkdir(parents=True, exist_ok=True)
     base_1x = _prepare_background(image_path, out_w, out_h)
-    committed_canvas = cv2.resize(base_1x, (out_w * ss, out_h * ss), interpolation=cv2.INTER_CUBIC)
+    committed_canvas = (
+        base_1x
+        if ss == 1
+        else cv2.resize(base_1x, (out_w * ss, out_h * ss), interpolation=cv2.INTER_CUBIC)
+    )
 
     # Flatten all strokes sorted by t_start
     all_strokes: List[StrokePath] = []
@@ -272,9 +278,10 @@ def render_video_mp4(
         "-c:v",
         "libx264",
         "-preset",
-        "medium",
+        "veryfast" if is_render else "medium",
         "-crf",
-        "18",
+        "22" if is_render else "18",
+        *(["-threads", "1"] if is_render else []),
         "-pix_fmt",
         "yuv420p",
         "-c:a",
@@ -309,9 +316,13 @@ def render_video_mp4(
                 committed_idx += 1
                 baked_new = True
             if baked_new or cached_static_bytes is None:
-                cached_static_bytes = cv2.resize(
-                    committed_canvas, (out_w, out_h), interpolation=cv2.INTER_AREA
-                ).tobytes()
+                cached_static_bytes = (
+                    committed_canvas.tobytes()
+                    if ss == 1
+                    else cv2.resize(
+                        committed_canvas, (out_w, out_h), interpolation=cv2.INTER_AREA
+                    ).tobytes()
+                )
 
             # Check if any strokes are currently animating at time `t`
             active_strokes = []
@@ -334,7 +345,11 @@ def render_video_mp4(
                         last_color = st.color
                 if cfg.show_pen_cursor and last_nib is not None:
                     _draw_pen_cursor(frame_ss, last_nib, last_color, ss=ss)
-                frame_bytes = cv2.resize(frame_ss, (out_w, out_h), interpolation=cv2.INTER_AREA).tobytes()
+                frame_bytes = (
+                    frame_ss.tobytes()
+                    if ss == 1
+                    else cv2.resize(frame_ss, (out_w, out_h), interpolation=cv2.INTER_AREA).tobytes()
+                )
             else:
                 frame_bytes = cached_static_bytes
 
