@@ -1,4 +1,5 @@
 import concurrent.futures
+import gc
 import os
 import re
 import subprocess
@@ -342,6 +343,12 @@ def transcribe_audio(
                         duration=round(gap, 3),
                     )
                 )
+
+    if os.getenv("RENDER"):
+        global _WHISPER_MODEL, _WHISPER_MODEL_NAME
+        _WHISPER_MODEL = None
+        _WHISPER_MODEL_NAME = None
+        gc.collect()
 
     return AudioTranscriptResult(
         language=det_lang or "en",

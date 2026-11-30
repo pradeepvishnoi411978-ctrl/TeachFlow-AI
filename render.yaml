@@ -9,3 +9,5 @@ services:
     envVars:
       - key: NVIDIA_API_KEY
         sync: false
+      - key: WHISPER_MODEL
+        value: tiny

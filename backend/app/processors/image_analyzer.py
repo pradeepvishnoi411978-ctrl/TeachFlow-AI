@@ -1,3 +1,5 @@
+import gc
+import os
 import re
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -240,8 +242,8 @@ def analyze_image(image_path: Path) -> ImageAnalysisResult:
     height, width = img.shape[:2]
     aspect_ratio = round(width / max(1, height), 4)
 
-    # Estimate dominant background color via median
-    bg_bgr = np.median(img.reshape(-1, 3), axis=0).astype(int)
+    # Estimate dominant background color via median on downsampled pixels
+    bg_bgr = np.median(img[::4, ::4].reshape(-1, 3), axis=0).astype(int)
     bg_rgb = [int(bg_bgr[2]), int(bg_bgr[1]), int(bg_bgr[0])]
     bg_gray = float(np.mean(bg_bgr))
 
@@ -254,9 +256,19 @@ def analyze_image(image_path: Path) -> ImageAnalysisResult:
             return 0
         return sum(len(re.sub(r"[^A-Za-z0-9]", "", str(r[1]))) for r in results)
 
-    raw_results, _ = ocr(img)
+    init_scale = 1.0
+    ocr_input = img
+    if max(width, height) > 1400:
+        init_scale = 1400.0 / max(width, height)
+        ocr_input = cv2.resize(
+            img,
+            (int(round(width * init_scale)), int(round(height * init_scale))),
+            interpolation=cv2.INTER_AREA,
+        )
+
+    raw_results, _ = ocr(ocr_input)
     best_results = raw_results or []
-    best_scale = 1.0
+    best_scale = init_scale
 
     if len(best_results) < 2 or _alnum_len(best_results) < 12:
         scale_up = 2.0 if max(width, height) < 1400 else 1.5
@@ -372,6 +384,11 @@ def analyze_image(image_path: Path) -> ImageAnalysisResult:
     else:
         ocr_status = "ok"
         ocr_message = f"Extracted {len(ocr_blocks)} text blocks ({total_chars} chars)."
+
+    if os.getenv("RENDER"):
+        global _OCR_ENGINE
+        _OCR_ENGINE = None
+        gc.collect()
 
     return ImageAnalysisResult(
         width=width,
