@@ -2,8 +2,10 @@ import asyncio
 import hashlib
 import json
 import logging
+import os
 import shutil
 import subprocess
+import sys
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -12,8 +14,10 @@ from typing import Dict, List, Optional
 from app.config import settings
 from app.models.schemas import (
     AnnotationItem,
+    AudioTranscriptResult,
     ExportRecord,
     ExportSettings,
+    ImageAnalysisResult,
     InputFileInfo,
     PipelineStageStatus,
     ProcessingReport,
@@ -57,6 +61,28 @@ class PipelineValidationError(ValueError):
     def __init__(self, stage: str, message: str) -> None:
         super().__init__(message)
         self.stage = stage
+
+
+def _run_isolated_json(import_stmt: str, call_expr: str, arg: str, model_cls):
+    """Run memory-heavy OCR/Whisper step in a short-lived subprocess so C++ memory is fully reclaimed on exit."""
+    script = (
+        "import sys; from pathlib import Path; "
+        f"{import_stmt}; "
+        f"res = {call_expr}; "
+        "print('__JSON_START__'); "
+        "print(res.model_dump_json())"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", script, arg],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0 or "__JSON_START__" not in proc.stdout:
+        err = (proc.stderr or proc.stdout or "").strip()[-800:]
+        raise RuntimeError(f"Isolated worker failed (exit {proc.returncode}): {err}")
+    payload = proc.stdout.split("__JSON_START__", 1)[1].strip()
+    return model_cls.model_validate_json(payload)
 
 
 class ProjectService:
@@ -468,7 +494,16 @@ class ProjectService:
             # Stage 2: Reading question image (OCR & layout)
             if force_rerun or proj.image_analysis is None:
                 self._set_stage(proj, "image_analysis", "running", 25.0, "Reading slide layout & OCR text...", job_id=job_id)
-                img_res = await asyncio.to_thread(analyze_image, Path(proj.image.file_path))
+                if os.getenv("RENDER"):
+                    img_res = await asyncio.to_thread(
+                        _run_isolated_json,
+                        "from app.processors.image_analyzer import analyze_image",
+                        "analyze_image(Path(sys.argv[1]))",
+                        proj.image.file_path,
+                        ImageAnalysisResult,
+                    )
+                else:
+                    img_res = await asyncio.to_thread(analyze_image, Path(proj.image.file_path))
                 self._assert_job_active(project_id, job_id)
                 proj = self.get_project(project_id)
                 proj.image_analysis = img_res
@@ -497,7 +532,16 @@ class ProjectService:
             active_stage = "transcription"
             if force_rerun or proj.transcript is None:
                 self._set_stage(proj, "transcription", "running", 20.0, "Decoding and transcribing teacher audio...", job_id=job_id)
-                tr_res = await asyncio.to_thread(transcribe_audio, Path(proj.audio.file_path))
+                if os.getenv("RENDER"):
+                    tr_res = await asyncio.to_thread(
+                        _run_isolated_json,
+                        "from app.processors.transcriber import transcribe_audio",
+                        "transcribe_audio(Path(sys.argv[1]))",
+                        proj.audio.file_path,
+                        AudioTranscriptResult,
+                    )
+                else:
+                    tr_res = await asyncio.to_thread(transcribe_audio, Path(proj.audio.file_path))
                 self._assert_job_active(project_id, job_id)
                 proj = self.get_project(project_id)
                 proj.transcript = tr_res

@@ -237,7 +237,7 @@ def render_video_mp4(
     is_render = bool(os.getenv("RENDER"))
     effective_res = "720p" if (is_render and cfg.resolution == "1080p") else cfg.resolution
     out_w, out_h = compute_target_resolution(image_path, effective_res)
-    fps = max(15, min(60, cfg.fps))
+    fps = min(20, max(15, cfg.fps)) if is_render else max(15, min(60, cfg.fps))
     ss = 1 if is_render else 2  # 2x supersampling locally; 1x on Render to fit 512MB RAM
 
     output_mp4_path.parent.mkdir(parents=True, exist_ok=True)
