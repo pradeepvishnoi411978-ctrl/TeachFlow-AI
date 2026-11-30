@@ -3,6 +3,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.projects import router as projects_router
@@ -34,4 +35,12 @@ app.include_router(projects_router)
 
 frontend_dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 if frontend_dist.is_dir():
+    index_html = frontend_dist / "index.html"
+
+    @app.exception_handler(404)
+    async def spa_404_handler(request, exc):
+        if not request.url.path.startswith("/api") and index_html.is_file():
+            return FileResponse(index_html)
+        return JSONResponse(status_code=404, content={"detail": "Not Found"})
+
     app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")

@@ -7,7 +7,6 @@ __pycache__/
 
 # Frontend / Node
 frontend/node_modules/
-frontend/dist/
 frontend/*.tsbuildinfo
 
 # Runtime generated data & exports

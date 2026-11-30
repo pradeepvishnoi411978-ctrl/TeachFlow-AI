@@ -5,7 +5,6 @@
 backend/.venv
 backend/.env
 frontend/node_modules
-frontend/dist
 exports
 projects
 submission
