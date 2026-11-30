@@ -234,9 +234,10 @@ def render_video_mp4(
 ) -> Path:
     """Render synchronized 30fps H.264/AAC MP4 video by piping frames into FFmpeg with incremental caching."""
     cfg = settings_obj or ExportSettings()
-    out_w, out_h = compute_target_resolution(image_path, cfg.resolution)
-    fps = max(15, min(60, cfg.fps))
     is_render = bool(os.getenv("RENDER"))
+    effective_res = "720p" if (is_render and cfg.resolution == "1080p") else cfg.resolution
+    out_w, out_h = compute_target_resolution(image_path, effective_res)
+    fps = max(15, min(60, cfg.fps))
     ss = 1 if is_render else 2  # 2x supersampling locally; 1x on Render to fit 512MB RAM
 
     output_mp4_path.parent.mkdir(parents=True, exist_ok=True)
@@ -278,10 +279,10 @@ def render_video_mp4(
         "-c:v",
         "libx264",
         "-preset",
-        "veryfast" if is_render else "medium",
+        "ultrafast" if is_render else "medium",
+        *(["-tune", "zerolatency", "-threads", "1"] if is_render else []),
         "-crf",
-        "22" if is_render else "18",
-        *(["-threads", "1"] if is_render else []),
+        "23" if is_render else "18",
         "-pix_fmt",
         "yuv420p",
         "-c:a",

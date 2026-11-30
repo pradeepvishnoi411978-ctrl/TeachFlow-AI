@@ -350,6 +350,11 @@ def transcribe_audio(
         _WHISPER_MODEL = None
         _WHISPER_MODEL_NAME = None
         gc.collect()
+        try:
+            import ctypes
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
+        except Exception:
+            pass
 
     return AudioTranscriptResult(
         language=det_lang or "en",

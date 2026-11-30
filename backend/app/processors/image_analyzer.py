@@ -389,6 +389,11 @@ def analyze_image(image_path: Path) -> ImageAnalysisResult:
         global _OCR_ENGINE
         _OCR_ENGINE = None
         gc.collect()
+        try:
+            import ctypes
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
+        except Exception:
+            pass
 
     return ImageAnalysisResult(
         width=width,
